@@ -5,6 +5,7 @@ export type Phase =
 
 export type Settings = {
   answerSec: number;
+  perRound: number;
   voice: boolean;
   volume: number; // 0..1
   from: "tv" | "host"; // откуда звучит ведущий: телевизор или телефон хозяина
@@ -26,9 +27,10 @@ export type View = {
   duration: number;
   pausedAt: number | null;
   settings: Settings;
-  round: { n: number; total: number; title: string; sub: string } | null;
+  round: { n: number; total: number; theme: number; title: string; sub: string } | null;
   q: {
     n: number; total: number; text: string; points: number; vote: boolean;
+    emoji: string | null; pic: { src: string; by: string } | null;
     options: { id: string; text: string }[];
   } | null;
   answered: string[];
@@ -38,7 +40,7 @@ export type View = {
     choices: Record<string, string>;
   } | null;
   players: PublicPlayer[];
-  speech: { id: number; text: string };
+  speech: { id: number; text: string; clips: string[] };
   me: { id: string; choice: string | null } | null;
   isHost: boolean;
 };

@@ -47,3 +47,48 @@ export const sfx = {
     for (let i = 0; i < 9; i++) { const t = 0.6 + i * 0.55; note(300, t, 0.5, "sine", 0.06, 1500); hit(t + 0.5, 0.7, 1800, 0.3); }
   },
 };
+
+// ───────── записанный голос ведущего ─────────
+const cache = new Map<string, Promise<AudioBuffer>>();
+let voiceOut: GainNode | null = null, meter: AnalyserNode | null = null;
+export const setVoiceVolume = (v: number) => { if (voiceOut) voiceOut.gain.value = v * 1.25; };
+export const audioReady = () => ctx?.state === "running";
+function load(id: string) {
+  let p = cache.get(id);
+  if (!p) {
+    p = fetch(`/voice/${id}.mp3`).then((r) => { if (!r.ok) throw new Error("нет записи"); return r.arrayBuffer(); })
+      .then((b) => new Promise<AudioBuffer>((ok, no) => { ctx!.decodeAudioData(b, ok, no); }));
+    p.catch(() => cache.delete(id));
+    cache.set(id, p);
+  }
+  return p;
+}
+/** Проигрывает реплики подряд, двигает рот ведущего. Возвращает функцию остановки. */
+export function playClips(ids: string[], volume: number, done: (ok: boolean) => void) {
+  let stop = false, src: AudioBufferSourceNode | null = null, raf = 0;
+  const end = (ok: boolean) => { cancelAnimationFrame(raf); document.documentElement.style.setProperty("--m", "0"); if (!stop) { stop = true; done(ok); } };
+  (async () => {
+    if (!ctx) return end(false);
+    if (!voiceOut) { voiceOut = ctx.createGain(); meter = ctx.createAnalyser(); meter.fftSize = 512; voiceOut.connect(meter); meter.connect(ctx.destination); }
+    setVoiceVolume(volume);
+    const data = new Uint8Array(meter!.fftSize); let m = 0;
+    const move = () => {
+      meter!.getByteTimeDomainData(data);
+      let s = 0; for (const x of data) s += (x - 128) ** 2;
+      m += (Math.min(1, Math.sqrt(s / data.length) / 24) - m) * 0.45;
+      document.documentElement.style.setProperty("--m", m.toFixed(2));
+      raf = requestAnimationFrame(move);
+    };
+    try {
+      const bufs = await Promise.all(ids.map(load));
+      if (stop) return;
+      move();
+      for (const b of bufs) {
+        if (stop) return;
+        await new Promise<void>((ok) => { src = ctx!.createBufferSource(); src.buffer = b; src.connect(voiceOut!); src.onended = () => ok(); src.start(); });
+      }
+      end(true);
+    } catch { end(false); }
+  })();
+  return () => { stop = true; cancelAnimationFrame(raf); document.documentElement.style.setProperty("--m", "0"); try { src?.stop(); } catch { /* ещё не начался */ } };
+}

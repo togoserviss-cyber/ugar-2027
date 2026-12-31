@@ -74,6 +74,7 @@ function Inner({ code, token, setToken }: { code: string; token: string | null; 
         {v.q && v.phase !== "reveal" && (
           <>
             <p className="ph-meta"><span>{v.q.vote ? "Голосование" : `${v.q.points} баллов`}</span>{can && <b className={sec <= 5 ? "hot" : ""}>{sec}</b>}</p>
+            {v.q.emoji && <p className="ph-emoji">{v.q.emoji}</p>}
             <h2 className="ph-q">{v.q.text}</h2>
             {v.phase === "reading" && <p className="wait">Слушаем ведущего. Кнопки включатся вместе с таймером.</p>}
             <div className={v.q.vote ? "votes" : "opts"}>

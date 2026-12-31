@@ -55,15 +55,15 @@ function Stage({ code, token }: { code: string; token: string | null }) {
   const frac = v.phase === "question" ? (v.duration ? left / v.duration : 0) : v.phase === "drum" ? 0 : null;
 
   return (
-    <main className={`tv ph-${v.phase}`}>
-      <div className="curtain l" /><div className="curtain r" /><div className="beam b1" /><div className="beam b2" />
+    <main className={`tv ph-${v.phase} th${v.round?.theme ?? 0}`}>
+      <div className="curtain l" /><div className="curtain r" /><div className="beam b1" /><div className="beam b2" /><div className="beam b3" /><div className="ball" aria-hidden><i /></div>
       <Sky burst={burst} rain={v.phase === "final"} />
       <Bulbs frac={frac} />
       <div className="tv-in">
         <div className="scene" key={v.q ? "q" + v.round!.n + "-" + v.q.n : v.phaseId}><Scene v={v} sec={sec} /></div>
         <aside className="host-box">
           <Host talking={!v.pausedAt && v.settings.voice && (speaking || (v.settings.from === "host" && mime))} mood={v.phase === "reveal" || v.phase === "final" ? "wow" : "ok"} />
-          <p className="bubble" key={v.speech.id}>{v.phase === "reading" || v.phase === "question" ? (v.q!.vote ? "Голосуйте на телефонах. Анонимно. Почти." : v.phase === "reading" ? "Слушаем вопрос…" : "Отвечайте на телефонах!") : v.speech.text}</p>
+          <p className="bubble" key={v.speech.id}>{v.phase === "reading" || v.phase === "question" ? (v.q!.vote ? "Голосуйте на телефонах. Анонимно. Почти." : v.phase === "reading" ? "Внимание на экран!" : "Отвечайте на телефонах!") : v.speech.text}</p>
         </aside>
       </div>
       {v.pausedAt && <div className="veil"><h2 className="t-big">Пауза</h2><p className="t-sub">Не переключайтесь. Да и пульт у хозяина.</p></div>}
@@ -73,6 +73,9 @@ function Stage({ code, token }: { code: string; token: string | null }) {
     </main>
   );
 }
+
+/** Точка, с которой начинается отъезд камеры. */
+const FOCUS: Record<string, string> = { pitaya: "28% 58%", quokka: "36% 42%", shoebill: "72% 30%", tarsier: "42% 40%", axolotl: "60% 48%", pangolin: "45% 50%" };
 
 function Scene({ v, sec }: { v: View; sec: number }) {
   const { q, round, reveal, players } = v;
@@ -89,14 +92,25 @@ function Scene({ v, sec }: { v: View; sec: number }) {
       </div>
     </div>
   );
-  if (v.phase === "intro") return <div className="mid"><p className="t-sub">Раунд {round!.n} из {round!.total}</p><h2 className="t-round">{round!.title}</h2><p className="t-sub">{round!.sub}</p></div>;
+  if (v.phase === "intro") return <div className="mid"><p className="t-num">Раунд <b>{round!.n}</b> из {round!.total}</p><h2 className="t-round">{round!.title}</h2><p className="t-sub">{round!.sub}</p></div>;
+  if (q?.pic) return (
+    <div className="photo">
+      <figure><img src={q.pic.src} alt="" className={v.phase === "question" ? "open" : v.phase === "reading" ? "near" : "full"} style={{ transformOrigin: FOCUS[q.pic.src.slice(6, -4)] ?? "50% 50%", animationDuration: `${v.duration}ms`, animationPlayState: v.pausedAt ? "paused" : "running" }} /><figcaption>{q.pic.by}</figcaption></figure>
+      <div className="quiz">
+        <header><span>{round!.title}</span><span>{q.n} из {q.total}</span><b>{q.points} баллов</b></header>
+        <div className="q-row"><h2>{q.text}</h2><Clock v={v} sec={sec} /></div>
+        <Answers v={v} />
+      </div>
+      <Strip v={v} />
+    </div>
+  );
   if (q) {
     const max = Math.max(1, ...Object.values(reveal?.counts ?? {}));
     return (
       <div className="quiz">
         <header><span>{round!.title}</span><span>{q.n} из {q.total}</span><b>{q.vote ? `${q.points} баллов победителю` : `${q.points} баллов`}</b></header>
-        <div className="q-row"><h2 className={q.vote ? "vote" : q.text.length > 105 ? "long" : ""}>{q.text}</h2>
-          <div className={`clock ${v.phase === "question" && sec <= 5 ? "hot" : ""}`}>{v.phase === "question" ? sec : v.phase === "drum" ? "0" : v.phase === "reading" ? v.settings.answerSec : "✓"}</div>
+        <div className={`q-row ${q.emoji ? "emo" : ""}`}>{q.emoji && <p className="emoji">{(q.emoji.match(/[^\uFE0F]\uFE0F?/gu) ?? []).map((g, i) => <span key={i} style={{ animationDelay: `${0.2 + i * 0.35}s` }}>{g}</span>)}</p>}<h2 className={q.vote ? "vote" : q.text.length > 105 ? "long" : ""}>{q.text}</h2>
+          <Clock v={v} sec={sec} />
         </div>
         {q.vote ? (
           <ul className={`tally n${players.length > 6 ? "many" : ""}`}>
@@ -106,17 +120,9 @@ function Scene({ v, sec }: { v: View; sec: number }) {
             })}
           </ul>
         ) : (
-          <ol className="answers">{q.options.map((o, i) => (
-            <li key={o.id} className={`o${i} ${reveal ? (reveal.correct.includes(o.id) ? "win" : "lose") : ""}`} style={{ animationDelay: `${0.15 + i * 0.12}s` }}>
-              <i>{LETTERS[i]}</i><span>{o.text}</span>
-              {reveal && <em>{players.filter((p) => reveal.choices[p.id] === o.id).map((p) => <Face key={p.id} name={p.name} hue={p.hue} />)}</em>}
-            </li>))}
-          </ol>
+          <Answers v={v} />
         )}
-        <ul className="strip">{players.filter((p) => p.claimed).map((p) => {
-          const w = reveal?.awards[p.id];
-          return <li key={p.id} className={reveal ? (w ? "won" : "") : v.answered.includes(p.id) ? "in" : ""}><Face name={p.name} hue={p.hue} /><span>{p.name}</span>{w ? <b>+{w}</b> : null}</li>;
-        })}</ul>
+        <Strip v={v} />
       </div>
     );
   }
@@ -137,5 +143,29 @@ function Scene({ v, sec }: { v: View; sec: number }) {
       <div className="podium">{[b, a, c].map((p, i) => p ? <div key={p.id} className={`p${i}`}><Face name={p.name} hue={p.hue} /><span>{p.name}</span><div><strong>{p.rank}</strong><b>{p.score}</b></div></div> : <div key={i} />)}</div>
       {players.length > 3 && <p className="rest">{players.slice(3).map((p) => `${p.rank}. ${p.name} — ${p.score}`).join("   ·   ")}</p>}
     </div>
+  );
+}
+
+const Clock = ({ v, sec }: { v: View; sec: number }) => (
+  <div className={`clock ${v.phase === "question" && sec <= 5 ? "hot" : ""}`}>{v.phase === "question" ? sec : v.phase === "drum" ? "0" : v.phase === "reading" ? v.settings.answerSec : "✓"}</div>
+);
+function Answers({ v }: { v: View }) {
+  const q = v.q!, { reveal, players } = v;
+  return (
+    <ol className="answers">{q.options.map((o, i) => (
+            <li key={o.id} className={`o${i} ${reveal ? (reveal.correct.includes(o.id) ? "win" : "lose") : ""}`} style={{ animationDelay: `${0.15 + i * 0.12}s` }}>
+              <i>{LETTERS[i]}</i><span>{o.text}</span>
+              {reveal && <em>{players.filter((p) => reveal.choices[p.id] === o.id).map((p) => <Face key={p.id} name={p.name} hue={p.hue} />)}</em>}
+            </li>))}
+          </ol>
+  );
+}
+function Strip({ v }: { v: View }) {
+  const { reveal, players } = v;
+  return (
+    <ul className="strip">{players.filter((p) => p.claimed).map((p) => {
+          const w = reveal?.awards[p.id];
+          return <li key={p.id} className={reveal ? (w ? "won" : "") : v.answered.includes(p.id) ? "in" : ""}><Face name={p.name} hue={p.hue} /><span>{p.name}</span>{w ? <b>+{w}</b> : null}</li>;
+        })}</ul>
   );
 }

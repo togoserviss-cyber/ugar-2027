@@ -3,6 +3,7 @@ import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { mem, post, useLeft, useRoom, useVoice, useWakeLock } from "@/lib/client";
+import { unlockSound } from "@/lib/sound";
 import type { Phase } from "@/lib/types";
 import { Face } from "./bits";
 import Play from "./Play";
@@ -40,6 +41,8 @@ function Panel({ code, token }: { code: string; token: string | null }) {
   const speakHere = !!v?.isHost && v.settings.voice && v.settings.from === "host";
   const { noVoice } = useVoice(v, speakHere, (id) => cmd("voiceDone", { id }));
   useEffect(() => { if (/^(localhost|127)/.test(location.hostname)) fetch("/api/info").then((r) => r.json()).then((d) => setIps(d.ips)).catch(() => {}); }, []);
+
+  useEffect(() => { addEventListener("pointerdown", unlockSound); return () => removeEventListener("pointerdown", unlockSound); }, []);
 
   if (missing) return <main className="page"><div className="center"><h2>Комната {code} не найдена</h2><p>Сервер мог перезапуститься. Создайте новую комнату.</p><Link className="btn gold" href="/">На главную</Link></div></main>;
   if (!v) return <main className="page"><div className="center"><p>Подключаемся…</p></div></main>;
@@ -116,6 +119,7 @@ function Panel({ code, token }: { code: string; token: string | null }) {
             </div></fieldset>
             {speakHere && noVoice && <p className="note">На этом устройстве не нашёлся русский голос. Установите его в настройках синтеза речи.</p>}
             <label>Громкость<input type="range" min={0} max={1} step={0.05} defaultValue={s.volume} onChange={(e) => cmd("volume", { value: e.target.value })} /></label>
+            {(v.phase === "lobby" || v.phase === "final") && <fieldset><legend>Вопросов в раунде</legend><div className="seg">{[[3, "3, быстро"], [5, "5"], [7, "7, долго"]].map(([n, t]) => <button type="button" key={n} aria-pressed={s.perRound === n} onClick={() => cmd("size", { value: n })}>{t}</button>)}</div></fieldset>}
             <fieldset><legend>Время на ответ</legend><div className="seg">{[15, 20, 25, 30].map((t) => <button type="button" key={t} aria-pressed={s.answerSec === t} onClick={() => cmd("time", { value: t })}>{t} с</button>)}</div></fieldset>
             <label className="sw"><input type="checkbox" checked={s.auto} onChange={(e) => cmd("auto", { value: e.target.checked })} />Вопросы идут сами</label>
             <p className="hint">Между раундами игра всё равно ждёт вашей команды: можно успеть сказать тост.</p>

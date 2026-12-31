@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { playClips, setVoiceVolume } from "./sound";
 import type { View } from "./types";
 
 export async function post<T = unknown>(path: string, token: string | null, body: object = {}): Promise<T> {
@@ -98,6 +99,8 @@ export function useVoice(view: View | null, enabled: boolean, onDone: (id: numbe
   const done = useRef(0), cb = useRef(onDone);
   cb.current = onDone;
   const vol = useRef(1); vol.current = view?.settings.volume ?? 1;
+  const clips = view?.speech.clips.join(",") ?? "";
+  useEffect(() => setVoiceVolume(vol.current), [view?.settings.volume]);
   const id = view?.speech.id ?? 0, text = view?.speech.text ?? "", paused = !!view?.pausedAt;
 
   useEffect(() => {
@@ -111,7 +114,14 @@ export function useVoice(view: View | null, enabled: boolean, onDone: (id: numbe
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled || paused || !id || done.current === id || !canSpeak()) return;
+    if (!enabled || paused || !id || done.current === id) return;
+    if (clips) {
+      let off = () => {};
+      setSpeaking(true);
+      const t = setTimeout(() => { off = playClips(clips.split(","), vol.current, () => { done.current = id; setSpeaking(false); cb.current(id); }); }, 350);
+      return () => { clearTimeout(t); off(); setSpeaking(false); };
+    }
+    if (!canSpeak()) return;
     let stop = false, guard: ReturnType<typeof setTimeout>;
     // Короткими фразами: длинный текст Chrome обрывает на полуслове.
     const parts = text.match(/[^.!?…]+[.!?…]+(?:»)?|[^.!?…]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
@@ -134,7 +144,7 @@ export function useVoice(view: View | null, enabled: boolean, onDone: (id: numbe
     setSpeaking(true);
     const t = setTimeout(next, 350);
     return () => { stop = true; clearTimeout(t); clearTimeout(guard); speechSynthesis.cancel(); setSpeaking(false); };
-  }, [id, text, enabled, paused]);
+  }, [id, text, clips, enabled, paused]);
 
-  return { noVoice, speaking };
+  return { noVoice: noVoice && !clips, speaking };
 }
