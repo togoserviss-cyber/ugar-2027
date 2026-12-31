@@ -1,0 +1,141 @@
+"use client";
+import Link from "next/link";
+import { QRCodeSVG } from "qrcode.react";
+import { useEffect, useRef, useState } from "react";
+import { mem, post, useLeft, useRoom, useVoice, useWakeLock } from "@/lib/client";
+import { setSoundVolume, sfx, unlockSound } from "@/lib/sound";
+import type { View } from "@/lib/types";
+import { Bulbs, Face, Host, LETTERS, Logo, Sky } from "./bits";
+
+export default function Tv({ code }: { code: string }) {
+  const [token, setToken] = useState<string | null | undefined>(undefined);
+  useEffect(() => setToken(mem.get(`host:${code}`)), [code]);
+  return token === undefined ? <main className="tv" /> : <Stage code={code} token={token} />;
+}
+
+function Stage({ code, token }: { code: string; token: string | null }) {
+  const { view: v, missing, live, offset } = useRoom(code, token, true);
+  const left = useLeft(v, offset);
+  const [on, setOn] = useState(false), [burst, setBurst] = useState(0);
+  const prev = useRef({ phase: 0, players: 0, answered: 0, sec: 0 });
+  useWakeLock();
+  const { noVoice, speaking } = useVoice(v, on && !!v?.settings.voice && v.settings.from === "tv", (id) => { post(`/api/rooms/${code}/host`, token, { type: "voiceDone", id }).catch(() => {}); });
+  // Если говорит телефон хозяина, рот у ведущего всё равно должен двигаться.
+  const [mime, setMime] = useState(false);
+  const sid = v?.speech.id, slen = v?.speech.text.length ?? 0;
+  useEffect(() => { setMime(true); const t = setTimeout(() => setMime(false), slen * 70); return () => clearTimeout(t); }, [sid, slen]);
+
+  const sec = Math.ceil(left / 1000);
+  useEffect(() => {
+    if (!v) return;
+    const p = prev.current;
+    setSoundVolume(v.settings.volume);
+    if (p.phase !== v.phaseId) {
+      const first = !p.phase; p.phase = v.phaseId; p.answered = 0;
+      if (!first) switch (v.phase) {
+        case "intro": sfx.fanfare(); break;
+        case "reading": sfx.ask(); break;
+        case "question": sfx.go(); break;
+        case "drum": sfx.lock(); sfx.drum(3.2); break;
+        case "reveal": if (Object.keys(v.reveal!.awards).length) { sfx.right(); setBurst((b) => b + 1); } else sfx.nobody(); break;
+        case "leaderboard": sfx.board(); break;
+        case "suspense": sfx.drum(6); break;
+        case "final": sfx.win(); setBurst((b) => b + 1); break;
+      }
+    }
+    if (v.players.length > p.players && v.phase === "lobby" && p.players >= 0) sfx.join();
+    p.players = v.players.length;
+    if (v.phase === "question" && v.answered.length > p.answered) sfx.tap();
+    p.answered = v.answered.length;
+  }, [v]);
+  useEffect(() => { if (v?.phase === "question" && !v.pausedAt && sec > 0 && sec <= 10 && prev.current.sec !== sec) sfx.tick(sec <= 5); prev.current.sec = sec; }, [sec, v]);
+
+  if (missing) return <main className="tv"><div className="tv-in mid"><h2 className="t-big">Комната {code} не найдена</h2><Link className="btn gold" href="/">Ввести другой код</Link></div></main>;
+  if (!v) return <main className="tv"><div className="tv-in mid"><p className="t-sub">Выходим в эфир…</p></div></main>;
+  const frac = v.phase === "question" ? (v.duration ? left / v.duration : 0) : v.phase === "drum" ? 0 : null;
+
+  return (
+    <main className={`tv ph-${v.phase}`}>
+      <div className="curtain l" /><div className="curtain r" /><div className="beam b1" /><div className="beam b2" />
+      <Sky burst={burst} rain={v.phase === "final"} />
+      <Bulbs frac={frac} />
+      <div className="tv-in">
+        <div className="scene" key={v.q ? "q" + v.round!.n + "-" + v.q.n : v.phaseId}><Scene v={v} sec={sec} /></div>
+        <aside className="host-box">
+          <Host talking={!v.pausedAt && v.settings.voice && (speaking || (v.settings.from === "host" && mime))} mood={v.phase === "reveal" || v.phase === "final" ? "wow" : "ok"} />
+          <p className="bubble" key={v.speech.id}>{v.phase === "reading" || v.phase === "question" ? (v.q!.vote ? "Голосуйте на телефонах. Анонимно. Почти." : v.phase === "reading" ? "Слушаем вопрос…" : "Отвечайте на телефонах!") : v.speech.text}</p>
+        </aside>
+      </div>
+      {v.pausedAt && <div className="veil"><h2 className="t-big">Пауза</h2><p className="t-sub">Не переключайтесь. Да и пульт у хозяина.</p></div>}
+      {!live && <p className="tv-note">Связь пропала, восстанавливаем…</p>}
+      {on && noVoice && v.settings.voice && v.settings.from === "tv" && <p className="tv-note">У этого телевизора нет русского голоса. На пульте хозяина выберите: голос звучит с «Этот телефон».</p>}
+      {!on && <button autoFocus className="veil start" onClick={() => { unlockSound(); setSoundVolume(v.settings.volume); setOn(true); sfx.fanfare(); document.documentElement.requestFullscreen?.().catch(() => {}); }}><Logo /><span className="btn gold">Включить звук и выйти в эфир</span></button>}
+    </main>
+  );
+}
+
+function Scene({ v, sec }: { v: View; sec: number }) {
+  const { q, round, reveal, players } = v;
+  if (v.phase === "lobby") return (
+    <div className="lobby">
+      <div><Logo />
+        <p className="t-sub">{players.length ? `В студии: ${players.length}` : "Студия ждёт гостей"}</p>
+        <ul className="crowd">{players.map((p) => <li key={p.id} className={p.claimed ? "" : "ghosty"}><Face name={p.name} hue={p.hue} />{p.name}</li>)}</ul>
+      </div>
+      <div className="ticket">
+        <QRCodeSVG value={`${v.settings.base}/play/${v.code}`} size={512} marginSize={1} />
+        <p>Наведите камеру или откройте<br /><b>{v.settings.base.replace(/^https?:\/\//, "")}</b></p>
+        <strong>{v.code}</strong>
+      </div>
+    </div>
+  );
+  if (v.phase === "intro") return <div className="mid"><p className="t-sub">Раунд {round!.n} из {round!.total}</p><h2 className="t-round">{round!.title}</h2><p className="t-sub">{round!.sub}</p></div>;
+  if (q) {
+    const max = Math.max(1, ...Object.values(reveal?.counts ?? {}));
+    return (
+      <div className="quiz">
+        <header><span>{round!.title}</span><span>{q.n} из {q.total}</span><b>{q.vote ? `${q.points} баллов победителю` : `${q.points} баллов`}</b></header>
+        <div className="q-row"><h2 className={q.vote ? "vote" : q.text.length > 105 ? "long" : ""}>{q.text}</h2>
+          <div className={`clock ${v.phase === "question" && sec <= 5 ? "hot" : ""}`}>{v.phase === "question" ? sec : v.phase === "drum" ? "0" : v.phase === "reading" ? v.settings.answerSec : "✓"}</div>
+        </div>
+        {q.vote ? (
+          <ul className={`tally n${players.length > 6 ? "many" : ""}`}>
+            {[...q.options].sort((a, b) => (reveal ? (reveal.counts[b.id] ?? 0) - (reveal.counts[a.id] ?? 0) : 0)).map((o) => {
+              const n = reveal?.counts[o.id] ?? 0;
+              return <li key={o.id} className={reveal?.correct.includes(o.id) ? "win" : ""}><i style={{ transform: `scaleX(${reveal ? n / max : 0})` }} /><span>{o.text}</span>{reveal && <b>{n}</b>}</li>;
+            })}
+          </ul>
+        ) : (
+          <ol className="answers">{q.options.map((o, i) => (
+            <li key={o.id} className={`o${i} ${reveal ? (reveal.correct.includes(o.id) ? "win" : "lose") : ""}`} style={{ animationDelay: `${0.15 + i * 0.12}s` }}>
+              <i>{LETTERS[i]}</i><span>{o.text}</span>
+              {reveal && <em>{players.filter((p) => reveal.choices[p.id] === o.id).map((p) => <Face key={p.id} name={p.name} hue={p.hue} />)}</em>}
+            </li>))}
+          </ol>
+        )}
+        <ul className="strip">{players.filter((p) => p.claimed).map((p) => {
+          const w = reveal?.awards[p.id];
+          return <li key={p.id} className={reveal ? (w ? "won" : "") : v.answered.includes(p.id) ? "in" : ""}><Face name={p.name} hue={p.hue} /><span>{p.name}</span>{w ? <b>+{w}</b> : null}</li>;
+        })}</ul>
+      </div>
+    );
+  }
+  if (v.phase === "leaderboard") return (
+    <div className="board"><h2 className="t-big">Таблица лидеров</h2><p className="t-sub">После раунда {round!.n} из {round!.total}</p>
+      <ol className={players.length > 8 ? "cols" : ""}>{players.map((p, i) => (
+        <li key={p.id} style={{ animationDelay: `${(players.length - i) * 0.12}s` }} className={i === 0 && p.score ? "top" : ""}>
+          <span>{p.rank}</span><Face name={p.name} hue={p.hue} /><span>{p.name}</span>
+          <small>{p.moved > 0 ? `▲ ${p.moved}` : p.moved < 0 ? `▼ ${-p.moved}` : ""}</small><b>{p.score}</b>
+        </li>))}
+      </ol>
+    </div>
+  );
+  if (v.phase === "suspense") return <div className="mid"><p className="t-sub">Победитель «Новогоднего угара»</p><h2 className="t-round pulse">Барабаны…</h2></div>;
+  const [a, b, c] = players;
+  return (
+    <div className="final"><p className="t-sub">Победитель «Новогоднего угара»</p><h2 className="t-round">{a?.name}</h2>
+      <div className="podium">{[b, a, c].map((p, i) => p ? <div key={p.id} className={`p${i}`}><Face name={p.name} hue={p.hue} /><span>{p.name}</span><div><strong>{p.rank}</strong><b>{p.score}</b></div></div> : <div key={i} />)}</div>
+      {players.length > 3 && <p className="rest">{players.slice(3).map((p) => `${p.rank}. ${p.name} — ${p.score}`).join("   ·   ")}</p>}
+    </div>
+  );
+}
