@@ -69,8 +69,8 @@ export default function BluffScene({ v, sec }: { v: View; sec: number }) {
 }
 
 export function Titles({ v }: { v: View }) {
-  const t = v.bluff?.titles;
-  if (!t) return null;
-  const list = [["Главный врун", t.liar], ["Детектор лжи", t.sleuth], ["Самый смешной", t.funny]] as const;
+  const t = v.bluff?.titles, a = v.spy?.titles;
+  if (!t && !a) return null;
+  const list = t ? ([["Главный врун", t.liar], ["Детектор лжи", t.sleuth], ["Самый смешной", t.funny]] as const) : ([["Лучший шпион", a!.spy], ["Лучший сыщик", a!.sleuth], ["Самый подозрительный", a!.blamed]] as const);
   return <ul className="bl-titles">{list.map(([k, x]) => x && <li key={k}><small>{k}</small><b>{x.names.slice(0, 3).join(", ")}</b></li>)}</ul>;
 }

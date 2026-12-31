@@ -3,6 +3,8 @@ import { randomBytes, randomInt } from "node:crypto";
 import { L, askQuiz, askVote, clipsFor, tell, type Joke } from "./lines";
 import { advanceBluff, newBluff, playBluff, skipFact, tickBluff, viewBluff, type Bluff } from "./bluff";
 import { B } from "./facts";
+import { S } from "./places";
+import { advanceSpy, newSpy, playSpy, skipSpy, tickSpy, viewSpy, type Spy } from "./spy";
 import { ROUNDS, orderOf } from "./questions";
 import credits from "./credits.json";
 import type { Game, Phase, Settings, View } from "./types";
@@ -17,7 +19,7 @@ type Player = {
 type Answer = { c: string; ms: number };
 
 export type Room = {
-  code: string; hostToken: string; created: number; game?: Game; bluff?: Bluff;
+  code: string; hostToken: string; created: number; game?: Game; bluff?: Bluff; spy?: Spy;
   phase: Phase; phaseId: number; started: number; deadline: number | null; duration: number; pausedAt: number | null;
   qi: number; players: Player[]; settings: Settings;
   answers: Record<string, Answer>; // ответы на текущий вопрос
@@ -68,7 +70,7 @@ export function createRoom(code: string, base: string): Room {
     code, hostToken: token(), created: Date.now(),
     phase: "lobby", phaseId: 1, started: Date.now(), deadline: null, duration: 0, pausedAt: null,
     qi: 0, players: [], answers: {}, deck: [], used: [], awards: {}, ranksBefore: {},
-    settings: { answerSec: 20, perRound: 5, facts: 8, writeSec: 60, huntSec: 25, voice: true, volume: 0.9, from: "tv", auto: true, base },
+    settings: { answerSec: 20, perRound: 5, facts: 8, writeSec: 60, huntSec: 25, spyRounds: 3, talkMin: 2, voice: true, volume: 0.9, from: "tv", auto: true, base },
     speech: { id: 0, text: "", clips: [], ms: 0 },
   };
   say(room, L.welcome);
@@ -159,6 +161,7 @@ function boardSpeech(r: Room) {
 
 function advance(r: Room, now: number) {
   if (r.game === "bluff") return advanceBluff(r, now);
+  if (r.game === "spy") return advanceSpy(r, now);
   switch (r.phase) {
     case "lobby":
       if (!r.players.length) throw new GameError("Сначала подключите хотя бы одного игрока");
@@ -193,6 +196,7 @@ function afterQuestion(r: Room, now: number) {
 export function tick(r: Room, now = Date.now()) {
   if (r.pausedAt) return;
   if (r.game === "bluff") tickBluff(r, now);
+  if (r.game === "spy") tickSpy(r, now);
   if (r.phase === "question") {
     const vote = "vote" in cur(r).item;
     for (const [k, p] of r.players.entries()) {
@@ -257,6 +261,12 @@ export function bluff(r: Room, t: string | null, a: Record<string, unknown>) {
   if (r.game !== "bluff") throw new GameError("Сейчас идёт другая игра");
   return playBluff(r, p.id, a);
 }
+export function spy(r: Room, t: string | null, a: Record<string, unknown>) {
+  const p = byToken(r, t);
+  if (!p) throw new GameError("Вы не в игре. Войдите заново");
+  if (r.game !== "spy") throw new GameError("Сейчас идёт другая игра");
+  return playSpy(r, p.id, a);
+}
 /** Телефон присылает позицию кнопки (k0..k3), сервер переводит её в номер варианта. */
 const slot = (r: Room, c: string) => /^k[0-3]$/.test(c) ? String(orderNow(r)[+c[1]]) : "";
 
@@ -266,13 +276,14 @@ function reset(r: Room) {
   for (const p of r.players) { p.score = 0; p.time = 0; }
   r.qi = 0; r.answers = {}; r.awards = {}; r.ranksBefore = {}; r.pausedAt = null; r.deck = [];
   if (r.bluff) r.bluff = newBluff(r.bluff.used);
+  if (r.spy) r.spy = newSpy(r.spy.used);
 }
 
 export function host(r: Room, t: string | null, a: Record<string, unknown>) {
   // «Договорил» может прислать и экран без ключа хозяина: это лишь убирает лишнюю паузу.
   if (a.type === "voiceDone") {
     if (Number(a.id) !== r.speech.id || r.pausedAt || !r.deadline || Date.now() - r.started < (r.speech.ms ? r.speech.ms * 0.8 : r.speech.text.length * 35)) return;
-    const rest = { intro: 700, reading: 300, reveal: 4000, suspense: 1800, rules: 700, fact: 300, unmask: 2600, truth: 5000 }[r.phase as string];
+    const rest = { intro: 700, reading: 300, reveal: 4000, suspense: 1800, rules: 700, fact: 300, unmask: 2600, truth: 5000, spyrules: 700, verdict: 3000, place: 6000 }[r.phase as string];
     if (rest !== undefined) r.deadline = Math.min(r.deadline, Date.now() + rest);
     return;
   }
@@ -288,35 +299,38 @@ export function host(r: Room, t: string | null, a: Record<string, unknown>) {
     case "skip":
       if (r.pausedAt) throw new GameError("Сначала снимите паузу");
       if (r.game === "bluff") return skipFact(r, now);
+      if (r.game === "spy") return skipSpy(r, now);
       if (midQuestion) { r.answers = {}; r.awards = {}; afterQuestion(r, now); }
       return;
-    case "extend": if (["question", "write", "hunt"].includes(r.phase) && r.deadline) { r.deadline += 10000; r.duration += 10000; } return;
+    case "extend": if (["question", "write", "hunt", "word", "phrase", "talk", "accuse", "guess"].includes(r.phase) && r.deadline) { const x = r.phase === "talk" ? 30000 : 10000; r.deadline += x; r.duration += x; } return;
     case "time": { const s = Number(a.value); if ([15, 20, 25, 30].includes(s)) r.settings.answerSec = s; return; }
     case "voice": r.settings.voice = !!a.value; return;
     case "from": r.settings.from = a.value === "host" ? "host" : "tv"; return;
     case "volume": r.settings.volume = Math.min(1, Math.max(0, Number(a.value) || 0)); return;
     case "auto":
       r.settings.auto = !!a.value;
-      if (r.phase === "reveal" || r.phase === "truth") r.deadline = r.settings.auto ? now + 5000 : null;
+      if (r.phase === "reveal" || r.phase === "truth" || r.phase === "place") r.deadline = r.settings.auto ? now + 5000 : null;
       return;
     case "base": if (/^https?:\/\/[\w.:[\]-]+$/.test(String(a.value))) r.settings.base = String(a.value); return;
     case "repeat": r.speech = { ...r.speech, id: r.speech.id + 1 }; return;
     case "size": { const n = Number(a.value); if ([3, 5, 7].includes(n) && (r.phase === "lobby" || r.phase === "final")) r.settings.perRound = n; return; }
     case "game": {
       if (r.phase !== "lobby" && r.phase !== "final") throw new GameError("Сменить игру можно до начала или после финала");
-      r.game = a.value === "bluff" ? "bluff" : "quiz"; r.bluff ??= newBluff();
-      reset(r); say(r, r.game === "bluff" ? B.welcome : L.welcome);
+      r.game = a.value === "bluff" || a.value === "spy" ? a.value : "quiz"; r.bluff ??= newBluff(); r.spy ??= newSpy();
+      reset(r); say(r, r.game === "bluff" ? B.welcome : r.game === "spy" ? S.welcome : L.welcome);
       return enter(r, "lobby", null, now);
     }
     case "facts": { const n = Number(a.value); if ([5, 8, 12].includes(n) && (r.phase === "lobby" || r.phase === "final")) r.settings.facts = n; return; }
     case "write": { const n = Number(a.value); if ([45, 60, 90].includes(n)) r.settings.writeSec = n; return; }
+    case "spies": { const n = Number(a.value); if ([3, 5, 7].includes(n) && (r.phase === "lobby" || r.phase === "final")) r.settings.spyRounds = n; return; }
+    case "talk": { const n = Number(a.value); if ([1, 2, 3].includes(n)) r.settings.talkMin = n; return; }
     case "add": addPlayer(r, cleanName(a.name)); return;
     case "bots": for (const n of ["Бот Снежок", "Бот Мандарин", "Бот Хлопушка"]) if (!r.players.some((p) => p.name === n)) addPlayer(r, n, true); return;
     case "kick": r.players = r.players.filter((p) => p.id !== a.id); delete r.answers[String(a.id)]; return;
     case "release": { const p = find(); if (p) { p.token = null; p.seen = 0; } return; }
     case "restart":
       reset(r);
-      say(r, r.game === "bluff" ? B.restart : L.restart);
+      say(r, r.game === "bluff" ? B.restart : r.game === "spy" ? S.restart : L.restart);
       return enter(r, "lobby", null, now);
     default: throw new GameError("Неизвестная команда");
   }
@@ -337,7 +351,7 @@ export function view(r: Room, t: string | null): Omit<View, "now"> {
     else for (const a of Object.values(r.answers)) counts[pos(a.c)] = (counts[pos(a.c)] ?? 0) + 1;
   }
   return {
-    game: r.game ?? "quiz", bluff: r.game === "bluff" ? viewBluff(r, me?.id) : null,
+    game: r.game ?? "quiz", bluff: r.game === "bluff" ? viewBluff(r, me?.id) : null, spy: r.game === "spy" ? viewSpy(r, me?.id) : null,
     code: r.code, phase: r.phase, phaseId: r.phaseId, deadline: r.deadline, duration: r.duration, pausedAt: r.pausedAt,
     settings: r.settings,
     round: r.phase === "lobby" || !f ? null : { n: f.rn, total: f.rt, theme: f.ri, title: ROUNDS[f.ri].title, sub: ROUNDS[f.ri].sub },

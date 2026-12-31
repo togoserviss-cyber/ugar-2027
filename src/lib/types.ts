@@ -2,14 +2,16 @@
 export type Phase =
   | "lobby" | "intro" | "reading" | "question" | "drum"
   | "reveal" | "leaderboard" | "suspense" | "final"
-  | "rules" | "fact" | "write" | "hunt" | "unmask" | "truth"; // «Блеф»
+  | "rules" | "fact" | "write" | "hunt" | "unmask" | "truth" // «Блеф»
+  | "spyrules" | "deal" | "word" | "words" | "phrase" | "talk" | "accuse" | "verdict" | "guess" | "place"; // «Шпион»
 
-export type Game = "quiz" | "bluff";
+export type Game = "quiz" | "bluff" | "spy";
 
 export type Settings = {
   answerSec: number;
   perRound: number;
   facts: number; writeSec: number; huntSec: number; // «Блеф»
+  spyRounds: number; talkMin: number; // «Шпион»
   voice: boolean;
   volume: number; // 0..1
   from: "tv" | "host"; // откуда звучит ведущий: телевизор или телефон хозяина
@@ -33,8 +35,19 @@ export type BluffView = {
   me: { lie: string | null; own: string[]; pick: string | null; laugh: string | null } | null;
 };
 
+type Spot = { id: string; text: string; emoji: string };
+export type SpyView = {
+  n: number; total: number; places: Spot[]; crew: string[];
+  clues: Record<string, { word: string | null; phrase: string | null }>; ready: string[]; done: string[];
+  verdict: { top: string[]; votes: Record<string, string>; caught: boolean; early: boolean; spy: string } | null;
+  place: (Spot & { joke: string }) | null; guess: { text: string; right: boolean } | null;
+  awards: Record<string, number>;
+  titles: { spy: Title; sleuth: Title; blamed: Title } | null;
+  me: { in: boolean; spy: boolean; place: Spot | null; role: string | null; vote: string | null; guess: string | null; clue: string | null } | null;
+};
+
 export type View = {
-  game: Game; bluff: BluffView | null;
+  game: Game; bluff: BluffView | null; spy: SpyView | null;
   now: number;
   code: string;
   phase: Phase;

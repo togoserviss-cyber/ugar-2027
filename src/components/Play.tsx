@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { mem, post, useLeft, useRoom, useWakeLock } from "@/lib/client";
 import BluffPlay from "./BluffPlay";
-import { BluffLogo, Face, LETTERS, Logo, Sky } from "./bits";
+import SpyPlay from "./SpyPlay";
+import { SpyLogo, BluffLogo, Face, LETTERS, Logo, Sky } from "./bits";
 
 export default function Play({ code, embedded = false }: { code: string; embedded?: boolean }) {
   const key = `player:${code}`;
@@ -24,7 +25,7 @@ function Inner({ code, token, setToken }: { code: string; token: string | null; 
   useEffect(() => {
     if (!v || !me || buzzed.current === v.phaseId) return;
     buzzed.current = v.phaseId;
-    if (["question", "write", "hunt"].includes(v.phase)) navigator.vibrate?.(60);
+    if (["question", "write", "hunt", "deal", "word", "phrase", "accuse"].includes(v.phase)) navigator.vibrate?.(60);
     if (won || (v.phase === "final" && me.rank === 1)) { navigator.vibrate?.([60, 50, 60, 50, 140]); setBurst((b) => b + 1); }
   }, [v, me, won]);
   useEffect(() => setErr(""), [v?.phaseId]);
@@ -41,7 +42,7 @@ function Inner({ code, token, setToken }: { code: string; token: string | null; 
     };
     return (
       <div className="center">
-        {v.game === "bluff" ? <BluffLogo /> : <Logo />}
+        {v.game === "spy" ? <SpyLogo /> : v.game === "bluff" ? <BluffLogo /> : <Logo />}
         {token && <p className="note">Место за этим телефоном освободил хозяин. Можно войти снова.</p>}
         <form className="card" onSubmit={(e) => { e.preventDefault(); enter(name); }}>
           <h2>Как вас объявить?</h2>
@@ -69,7 +70,8 @@ function Inner({ code, token, setToken }: { code: string; token: string | null; 
       <header className="ph-top"><Face name={me.name} hue={me.hue} /><span>{me.name}</span><b>{me.score}</b></header>
       {!live && <p className="note">Связь пропала, восстанавливаем…</p>}
       {v.pausedAt && <p className="note">Пауза. Самое время доесть.</p>}
-      <div className="ph-main" key={v.bluff && ["fact", "write"].includes(v.phase) ? "w" + v.bluff.n : v.bluff && ["hunt", "drum"].includes(v.phase) ? "h" + v.bluff.n : v.phaseId}>
+      <div className="ph-main" key={v.spy && ["spyrules", "deal", "word", "words", "phrase", "talk", "accuse", "drum", "verdict", "guess", "place"].includes(v.phase) ? "s" + v.spy.n : v.bluff && ["fact", "write"].includes(v.phase) ? "w" + v.bluff.n : v.bluff && ["hunt", "drum"].includes(v.phase) ? "h" + v.bluff.n : v.phaseId}>
+        {v.spy && ["spyrules", "deal", "word", "words", "phrase", "talk", "accuse", "drum", "verdict", "guess", "place"].includes(v.phase) && <SpyPlay v={v} me={me} code={code} token={token} left={left} />}
         {v.bluff && ["rules", "fact", "write", "hunt", "drum", "unmask", "truth"].includes(v.phase) && <BluffPlay v={v} me={me} code={code} token={token} left={left} />}
         {v.phase === "lobby" && <div className="big"><h2>Вы в игре!</h2><p>Имя уже на телевизоре. Ждём остальных и команду хозяина.</p></div>}
         {v.phase === "intro" && v.round && <div className="big"><p>Раунд {v.round.n} из {v.round.total}</p><h2>{v.round.title}</h2><p>{v.round.sub}</p></div>}

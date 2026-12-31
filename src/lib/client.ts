@@ -61,8 +61,8 @@ export function useRoom(code: string, token: string | null, keepHidden = false) 
     return () => { dead = true; es?.close(); clearInterval(watch); clearInterval(awake); document.removeEventListener("visibilitychange", vis); };
   }, [code, token, keepHidden]);
 
-  const bluff = view?.game === "bluff";
-  useEffect(() => { document.body.classList.toggle("blm", bluff); return () => document.body.classList.remove("blm"); }, [bluff]);
+  const skin = view?.game === "bluff" ? "blm" : view?.game === "spy" ? "spm" : "";
+  useEffect(() => { if (!skin) return; document.body.classList.add(skin); return () => document.body.classList.remove(skin); }, [skin]);
 
   return { view, missing, live, offset };
 }
