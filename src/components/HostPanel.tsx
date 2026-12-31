@@ -11,10 +11,12 @@ import Play from "./Play";
 const NEXT: Record<Phase, string> = {
   lobby: "Начать игру", intro: "К первому вопросу", reading: "Включить таймер сейчас", question: "Закончить приём ответов", drum: "Показать ответ",
   reveal: "Дальше", leaderboard: "Начать следующий раунд", suspense: "Объявить победителя", final: "Игра окончена",
+  rules: "К первой истории", fact: "Начать отсчёт сейчас", write: "Закончить приём вранья", hunt: "Закончить выбор", unmask: "Дальше", truth: "Дальше",
 };
 const WHERE: Record<Phase, string> = {
   lobby: "Собираем гостей", intro: "Представление раунда", reading: "Ведущий читает вопрос", question: "Идёт приём ответов", drum: "Барабанная дробь",
   reveal: "Показываем ответ", leaderboard: "Таблица лидеров", suspense: "Интрига перед финалом", final: "Победитель объявлен",
+  rules: "Ведущий объясняет правила", fact: "Ведущий читает историю", write: "Все придумывают враньё", hunt: "Все ищут правду", unmask: "Разоблачаем враньё", truth: "Показываем правду",
 };
 
 export default function HostPanel({ code }: { code: string }) {
@@ -48,7 +50,8 @@ function Panel({ code, token }: { code: string; token: string | null }) {
   if (!v) return <main className="page"><div className="center"><p>Подключаемся…</p></div></main>;
   if (!v.isHost) return <main className="page"><div className="center"><h2>Это пульт хозяина</h2><p>Откройте его на том телефоне, где создавали комнату.</p><Link className="btn gold" href={`/play/${code}`}>Войти как игрок</Link></div></main>;
 
-  const s = v.settings, mid = ["reading", "question", "drum"].includes(v.phase), join = `${s.base}/play/${code}`;
+  const b = v.bluff, bluff = v.game === "bluff", timed = ["question", "write", "hunt"].includes(v.phase), idle = v.phase === "lobby" || v.phase === "final";
+  const s = v.settings, mid = (bluff ? ["fact", "write", "hunt"] : ["reading", "question", "drum"]).includes(v.phase), join = `${s.base}/play/${code}`;
   const twice = (k: string, fn: () => void) => { if (sure === k) { setSure(""); fn(); } else { setSure(k); setTimeout(() => setSure((x) => (x === k ? "" : x)), 3500); } };
   const site = s.base.replace(/^https?:\/\//, "");
 
@@ -60,17 +63,21 @@ function Panel({ code, token }: { code: string; token: string | null }) {
       </nav>
       {tab === "play" ? <><Play code={code} embedded />{v.phase !== "final" && (v.phase === "leaderboard" || v.phase === "lobby" || !s.auto) && <button className="btn red" onClick={() => cmd("next")}>{NEXT[v.phase]}</button>}</> : (
         <>
+          {idle && <section className="card"><h2>Во что играем</h2><div className="seg">
+            <button aria-pressed={!bluff} onClick={() => bluff && cmd("game", { value: "quiz" })}>Викторина</button>
+            <button aria-pressed={bluff} onClick={() => !bluff && cmd("game", { value: "bluff" })}>Блеф</button>
+          </div><p className="hint">{bluff ? "Пишете враньё, которому поверят, и ищете правду. Лучше от трёх игроков." : "Восемь раундов вопросов с вариантами ответов."}</p></section>}
           <section className="card now">
-            <p>{v.round ? `Раунд ${v.round.n} из ${v.round.total}: ${v.round.title}` : `Комната ${code}`}{v.q ? ` · вопрос ${v.q.n} из ${v.q.total}` : ""}</p>
-            <h2>{v.pausedAt ? "Пауза" : WHERE[v.phase]}{v.phase === "question" && !v.pausedAt ? ` · ${Math.ceil(left / 1000)} с` : ""}</h2>
-            {v.phase === "question" && <p>Ответили: {v.answered.length} из {v.players.filter((p) => p.claimed).length}</p>}
+            <p>{b ? `История ${b.n} из ${b.total}` : v.round ? `Раунд ${v.round.n} из ${v.round.total}: ${v.round.title}` : `Комната ${code}`}{v.q ? ` · вопрос ${v.q.n} из ${v.q.total}` : ""}</p>
+            <h2>{v.pausedAt ? "Пауза" : WHERE[v.phase]}{timed && !v.pausedAt ? ` · ${Math.ceil(left / 1000)} с` : ""}</h2>
+            {timed && <p>Готово: {b ? b.done.length : v.answered.length} из {v.players.filter((p) => p.claimed).length}</p>}
             {!live && <p className="note">Связь пропала, восстанавливаем…</p>}
             {v.pausedAt ? <button className="btn gold" onClick={() => cmd("resume")}>Продолжить</button>
-              : v.phase !== "final" && <button className="btn red" disabled={v.phase === "lobby" && !v.players.length} onClick={() => cmd("next")}>{NEXT[v.phase]}</button>}
+              : v.phase !== "final" && <button className="btn red" disabled={v.phase === "lobby" && !v.players.length} onClick={() => cmd("next")}>{v.phase === "lobby" ? (bluff ? "Начать «Блеф»" : "Начать викторину") : v.phase === "leaderboard" && bluff ? "Следующая история" : NEXT[v.phase]}</button>}
             <div className="two">
               {!v.pausedAt && v.phase !== "lobby" && v.phase !== "final" && <button className="btn ghost" onClick={() => cmd("pause")}>Пауза</button>}
               {mid && !v.pausedAt && <button className="btn ghost" onClick={() => cmd("skip")}>Пропустить вопрос</button>}
-              {v.phase === "question" && !v.pausedAt && <button className="btn ghost" onClick={() => cmd("extend")}>+10 секунд</button>}
+              {timed && !v.pausedAt && <button className="btn ghost" onClick={() => cmd("extend")}>+10 секунд</button>}
               <button className="btn ghost" onClick={() => cmd("repeat")}>Повторить реплику</button>
             </div>
             {err && <p className="err" role="alert">{err}</p>}
@@ -119,10 +126,12 @@ function Panel({ code, token }: { code: string; token: string | null }) {
             </div></fieldset>
             {speakHere && noVoice && <p className="note">На этом устройстве не нашёлся русский голос. Установите его в настройках синтеза речи.</p>}
             <label>Громкость<input type="range" min={0} max={1} step={0.05} defaultValue={s.volume} onChange={(e) => cmd("volume", { value: e.target.value })} /></label>
-            {(v.phase === "lobby" || v.phase === "final") && <fieldset><legend>Вопросов в раунде</legend><div className="seg">{[[3, "3, быстро"], [5, "5"], [7, "7, долго"]].map(([n, t]) => <button type="button" key={n} aria-pressed={s.perRound === n} onClick={() => cmd("size", { value: n })}>{t}</button>)}</div></fieldset>}
-            <fieldset><legend>Время на ответ</legend><div className="seg">{[15, 20, 25, 30].map((t) => <button type="button" key={t} aria-pressed={s.answerSec === t} onClick={() => cmd("time", { value: t })}>{t} с</button>)}</div></fieldset>
+            {bluff && idle && <fieldset><legend>Сколько историй</legend><div className="seg">{[[5, "5, быстро"], [8, "8"], [12, "12, долго"]].map(([n, t]) => <button type="button" key={n} aria-pressed={s.facts === n} onClick={() => cmd("facts", { value: n })}>{t}</button>)}</div></fieldset>}
+            {bluff && <fieldset><legend>Время на враньё</legend><div className="seg">{[45, 60, 90].map((t) => <button type="button" key={t} aria-pressed={s.writeSec === t} onClick={() => cmd("write", { value: t })}>{t} с</button>)}</div></fieldset>}
+            {!bluff && idle && <fieldset><legend>Вопросов в раунде</legend><div className="seg">{[[3, "3, быстро"], [5, "5"], [7, "7, долго"]].map(([n, t]) => <button type="button" key={n} aria-pressed={s.perRound === n} onClick={() => cmd("size", { value: n })}>{t}</button>)}</div></fieldset>}
+            {!bluff && <fieldset><legend>Время на ответ</legend><div className="seg">{[15, 20, 25, 30].map((t) => <button type="button" key={t} aria-pressed={s.answerSec === t} onClick={() => cmd("time", { value: t })}>{t} с</button>)}</div></fieldset>}
             <label className="sw"><input type="checkbox" checked={s.auto} onChange={(e) => cmd("auto", { value: e.target.checked })} />Вопросы идут сами</label>
-            <p className="hint">Между раундами игра всё равно ждёт вашей команды: можно успеть сказать тост.</p>
+            <p className="hint">{bluff ? "На таблице лидеров" : "Между раундами"} игра всё равно ждёт вашей команды: можно успеть сказать тост.</p>
           </section>
 
           <button className="btn ghost" onClick={() => twice("restart", () => cmd("restart"))}>{sure === "restart" ? "Точно? Баллы обнулятся" : "Перезапустить игру"}</button>

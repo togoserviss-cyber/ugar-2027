@@ -61,6 +61,9 @@ export function useRoom(code: string, token: string | null, keepHidden = false) 
     return () => { dead = true; es?.close(); clearInterval(watch); clearInterval(awake); document.removeEventListener("visibilitychange", vis); };
   }, [code, token, keepHidden]);
 
+  const bluff = view?.game === "bluff";
+  useEffect(() => { document.body.classList.toggle("blm", bluff); return () => document.body.classList.remove("blm"); }, [bluff]);
+
   return { view, missing, live, offset };
 }
 

@@ -1,11 +1,15 @@
 // Типы, общие для сервера и экранов.
 export type Phase =
   | "lobby" | "intro" | "reading" | "question" | "drum"
-  | "reveal" | "leaderboard" | "suspense" | "final";
+  | "reveal" | "leaderboard" | "suspense" | "final"
+  | "rules" | "fact" | "write" | "hunt" | "unmask" | "truth"; // «Блеф»
+
+export type Game = "quiz" | "bluff";
 
 export type Settings = {
   answerSec: number;
   perRound: number;
+  facts: number; writeSec: number; huntSec: number; // «Блеф»
   voice: boolean;
   volume: number; // 0..1
   from: "tv" | "host"; // откуда звучит ведущий: телевизор или телефон хозяина
@@ -18,7 +22,19 @@ export type PublicPlayer = {
   online: boolean; claimed: boolean; bot: boolean;
 };
 
+type Title = { n: number; names: string[] } | null;
+export type BluffView = {
+  n: number; total: number; double: boolean; fact: string; ask: string;
+  options: { id: string; text: string }[]; done: string[];
+  unmask: { id: string; text: string; authors: string[]; house: boolean; by: string[]; step: number; steps: number } | null;
+  truth: { text: string; why: string; by: string[]; lies: { text: string; authors: string[]; fooled: number; laughs: number }[] } | null;
+  awards: Record<string, number>;
+  titles: { liar: Title; sleuth: Title; funny: Title } | null;
+  me: { lie: string | null; own: string[]; pick: string | null; laugh: string | null } | null;
+};
+
 export type View = {
+  game: Game; bluff: BluffView | null;
   now: number;
   code: string;
   phase: Phase;

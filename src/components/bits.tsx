@@ -109,3 +109,6 @@ export const Face = ({ name, hue }: { name: string; hue: number }) => <b classNa
 export const Logo = () => (
   <h1 className="logo"><span>Новогодний</span><strong>Угар</strong><em>AI Show 2027</em></h1>
 );
+export const BluffLogo = () => (
+  <h1 className="logo bl-logo"><span>Новогодний</span><strong>Блеф</strong><em>Детектор лжи включён</em></h1>
+);

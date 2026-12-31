@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { mem, post, useLeft, useRoom, useVoice, useWakeLock } from "@/lib/client";
 import { setSoundVolume, sfx, unlockSound } from "@/lib/sound";
 import type { View } from "@/lib/types";
-import { Bulbs, Face, Host, LETTERS, Logo, Sky } from "./bits";
+import BluffScene, { Polygraph, Titles } from "./BluffTv";
+import { Bulbs, Face, BluffLogo, Host, LETTERS, Logo, Sky } from "./bits";
 
 export default function Tv({ code }: { code: string }) {
   const [token, setToken] = useState<string | null | undefined>(undefined);
@@ -40,30 +41,38 @@ function Stage({ code, token }: { code: string; token: string | null }) {
         case "reveal": if (Object.keys(v.reveal!.awards).length) { sfx.right(); setBurst((b) => b + 1); } else sfx.nobody(); break;
         case "leaderboard": sfx.board(); break;
         case "suspense": sfx.drum(6); break;
+        case "rules": sfx.fanfare(); break;
+        case "fact": sfx.ask(); break;
+        case "write": case "hunt": sfx.go(); break;
+        case "unmask": setTimeout(sfx.stamp, 2300); break;
+        case "truth": sfx.right(); if (v.bluff?.truth?.by.length) setBurst((b) => b + 1); break;
         case "final": sfx.win(); setBurst((b) => b + 1); break;
       }
     }
     if (v.players.length > p.players && v.phase === "lobby" && p.players >= 0) sfx.join();
     p.players = v.players.length;
-    if (v.phase === "question" && v.answered.length > p.answered) sfx.tap();
-    p.answered = v.answered.length;
+    const done = v.bluff ? v.bluff.done.length : v.answered.length;
+    if (["question", "write", "hunt"].includes(v.phase) && done > p.answered) sfx.tap();
+    p.answered = done;
   }, [v]);
-  useEffect(() => { if (v?.phase === "question" && !v.pausedAt && sec > 0 && sec <= 10 && prev.current.sec !== sec) sfx.tick(sec <= 5); prev.current.sec = sec; }, [sec, v]);
+  useEffect(() => { if (v && ["question", "write", "hunt"].includes(v.phase) && !v.pausedAt && sec > 0 && sec <= 10 && prev.current.sec !== sec) sfx.tick(sec <= 5); prev.current.sec = sec; }, [sec, v]);
 
   if (missing) return <main className="tv"><div className="tv-in mid"><h2 className="t-big">Комната {code} не найдена</h2><Link className="btn gold" href="/">Ввести другой код</Link></div></main>;
   if (!v) return <main className="tv"><div className="tv-in mid"><p className="t-sub">Выходим в эфир…</p></div></main>;
-  const frac = v.phase === "question" ? (v.duration ? left / v.duration : 0) : v.phase === "drum" ? 0 : null;
+  const bl = v.game === "bluff";
+  const frac = ["question", "write", "hunt"].includes(v.phase) ? (v.duration ? left / v.duration : 0) : v.phase === "drum" ? 0 : null;
 
   return (
-    <main className={`tv ph-${v.phase} th${v.round?.theme ?? 0}`}>
+    <main className={`tv ph-${v.phase} th${v.round?.theme ?? 0} ${bl ? "bl" : ""}`}>
       <div className="curtain l" /><div className="curtain r" /><div className="beam b1" /><div className="beam b2" /><div className="beam b3" /><div className="ball" aria-hidden><i /></div>
       <Sky burst={burst} rain={v.phase === "final"} />
       <Bulbs frac={frac} />
+      {bl && <Polygraph v={v} />}
       <div className="tv-in">
-        <div className="scene" key={v.q ? "q" + v.round!.n + "-" + v.q.n : v.phaseId}><Scene v={v} sec={sec} /></div>
+        <div className="scene" key={v.phase === "fact" || v.phase === "write" ? "f" + v.bluff!.n : v.phase === "hunt" || v.phase === "drum" && bl ? "h" + v.bluff!.n : v.q ? "q" + v.round!.n + "-" + v.q.n : v.phaseId}><Scene v={v} sec={sec} /></div>
         <aside className="host-box">
-          <Host talking={!v.pausedAt && v.settings.voice && (speaking || (v.settings.from === "host" && mime))} mood={v.phase === "reveal" || v.phase === "final" ? "wow" : "ok"} />
-          <p className="bubble" key={v.speech.id}>{v.phase === "reading" || v.phase === "question" ? (v.q!.vote ? "Голосуйте на телефонах. Анонимно. Почти." : v.phase === "reading" ? "Внимание на экран!" : "Отвечайте на телефонах!") : v.speech.text}</p>
+          <Host talking={!v.pausedAt && v.settings.voice && (speaking || (v.settings.from === "host" && mime))} mood={["reveal", "final", "truth", "unmask"].includes(v.phase) ? "wow" : "ok"} />
+          <p className="bubble" key={v.speech.id}>{v.phase === "reading" || v.phase === "question" ? (v.q!.vote ? "Голосуйте на телефонах. Анонимно. Почти." : v.phase === "reading" ? "Внимание на экран!" : "Отвечайте на телефонах!") : v.phase === "fact" ? "Слушайте внимательно…" : v.phase === "write" ? "Врите на телефонах! Чем правдоподобнее, тем дороже." : v.phase === "unmask" ? "Детектор лжи работает. Кто это написал?" : v.speech.text}</p>
         </aside>
       </div>
       {v.pausedAt && <div className="veil"><h2 className="t-big">Пауза</h2><p className="t-sub">Не переключайтесь. Да и пульт у хозяина.</p></div>}
@@ -81,7 +90,7 @@ function Scene({ v, sec }: { v: View; sec: number }) {
   const { q, round, reveal, players } = v;
   if (v.phase === "lobby") return (
     <div className="lobby">
-      <div><Logo />
+      <div>{v.game === "bluff" ? <BluffLogo /> : <Logo />}
         <p className="t-sub">{players.length ? `В студии: ${players.length}` : "Студия ждёт гостей"}</p>
         <ul className="crowd">{players.map((p) => <li key={p.id} className={p.claimed ? "" : "ghosty"}><Face name={p.name} hue={p.hue} />{p.name}</li>)}</ul>
       </div>
@@ -92,6 +101,7 @@ function Scene({ v, sec }: { v: View; sec: number }) {
       </div>
     </div>
   );
+  if (v.bluff && ["rules", "fact", "write", "hunt", "drum", "unmask", "truth"].includes(v.phase)) return <BluffScene v={v} sec={sec} />;
   if (v.phase === "intro") return <div className="mid"><p className="t-num">Раунд <b>{round!.n}</b> из {round!.total}</p><h2 className="t-round">{round!.title}</h2><p className="t-sub">{round!.sub}</p></div>;
   if (q?.pic) return (
     <div className="photo">
@@ -127,7 +137,7 @@ function Scene({ v, sec }: { v: View; sec: number }) {
     );
   }
   if (v.phase === "leaderboard") return (
-    <div className="board"><h2 className="t-big">Таблица лидеров</h2><p className="t-sub">После раунда {round!.n} из {round!.total}</p>
+    <div className="board"><h2 className="t-big">Таблица лидеров</h2><p className="t-sub">{v.bluff ? `После истории ${v.bluff.n} из ${v.bluff.total}` : `После раунда ${round!.n} из ${round!.total}`}</p>
       <ol className={players.length > 8 ? "cols" : ""}>{players.map((p, i) => (
         <li key={p.id} style={{ animationDelay: `${(players.length - i) * 0.12}s` }} className={i === 0 && p.score ? "top" : ""}>
           <span>{p.rank}</span><Face name={p.name} hue={p.hue} /><span>{p.name}</span>
@@ -136,11 +146,12 @@ function Scene({ v, sec }: { v: View; sec: number }) {
       </ol>
     </div>
   );
-  if (v.phase === "suspense") return <div className="mid"><p className="t-sub">Победитель «Новогоднего угара»</p><h2 className="t-round pulse">Барабаны…</h2></div>;
+  if (v.phase === "suspense") return <div className="mid"><p className="t-sub">{v.game === "bluff" ? "Король блефа" : "Победитель «Новогоднего угара»"}</p><h2 className="t-round pulse">Барабаны…</h2></div>;
   const [a, b, c] = players;
   return (
-    <div className="final"><p className="t-sub">Победитель «Новогоднего угара»</p><h2 className="t-round">{a?.name}</h2>
+    <div className="final"><p className="t-sub">{v.game === "bluff" ? "Король блефа" : "Победитель «Новогоднего угара»"}</p><h2 className="t-round">{a?.name}</h2>
       <div className="podium">{[b, a, c].map((p, i) => p ? <div key={p.id} className={`p${i}`}><Face name={p.name} hue={p.hue} /><span>{p.name}</span><div><strong>{p.rank}</strong><b>{p.score}</b></div></div> : <div key={i} />)}</div>
+      <Titles v={v} />
       {players.length > 3 && <p className="rest">{players.slice(3).map((p) => `${p.rank}. ${p.name} — ${p.score}`).join("   ·   ")}</p>}
     </div>
   );

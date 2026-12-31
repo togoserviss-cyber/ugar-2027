@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { FAMILY_SAY, ROUNDS, orderOf, type Quiz, type Vote } from "./questions";
+import { bluffLines } from "./facts";
 import voice from "./voice.json";
 
 // РЕПЛИКИ ВЕДУЩЕГО. s — то, что звучит (записано заранее, без имён), t — то, что видно на экране.
@@ -73,7 +74,7 @@ export function clipsFor(parts: string[]) {
 
 /** Полный список того, что нужно записать. */
 export function allLines(): string[] {
-  const out: string[] = [...FAMILY_SAY];
+  const out: string[] = [...FAMILY_SAY, ...bluffLines()];
   for (const v of Object.values(L)) for (const x of Array.isArray(v) ? v : [v]) out.push(typeof x === "string" ? x : x.s);
   for (const r of ROUNDS) {
     out.push(r.say);
