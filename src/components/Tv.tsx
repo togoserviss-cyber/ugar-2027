@@ -57,9 +57,11 @@ function Board({ v }: { v: View }) {
 function Stage({ v, offset }: { v: View; offset: React.RefObject<number> }) {
   const i = v.cell!, val = v.values[i % 5], who = (id: string | null) => v.players.find((p) => p.id === id), m = who(v.main), s = who(v.stealer), left = useLeft(v.deadline, offset), sec = Math.ceil(left / 1000);
   const steal = v.phase === "steal" || v.phase === "stealAnswer";
+  const m0 = /^(.{3,}?) \((.+)\)$/.exec(v.song?.title ?? ""), film = m0 && /«/.test(m0[2]), title = film ? m0![1] : v.song?.title ?? "", note = film ? m0![2] : "";
+  const size = Math.min(4.3, 32 / Math.max(...title.split(" ").map((w) => w.length), 1) / 0.78, title.length > 24 ? 3.4 : 9);
   if (v.phase === "reveal" && v.song) return (
     <div className="reveal"><div className="disc"><Ring hot /><div className="cover">{v.song.cover ? <img src={v.song.cover} alt="" /> : <b>♪</b>}</div></div>
-      <div className="named"><p>{v.cats[Math.floor(i / 5)]} · {val}</p><h1>{v.song.title}</h1><h2>{v.song.artist}</h2>{v.last?.ok ? <p className="plus" style={{ color: COLORS[who(v.last.id)?.color ?? 0] }}>{who(v.last.id)?.name} +{v.last.delta}</p> : <p className="plus dim">Никто не угадал</p>}{v.song.link && <small>Фрагмент: Deezer</small>}</div></div>);
+      <div className="named"><p>{v.cats[Math.floor(i / 5)]} · {val}</p><h1 style={{ fontSize: `${size}em` }}>{title}</h1>{note && <p className="note-tv">{note}</p>}<h2>{v.song.artist}</h2>{v.last?.ok ? <p className="plus" style={{ color: COLORS[who(v.last.id)?.color ?? 0] }}>{who(v.last.id)?.name} +{v.last.delta}</p> : <p className="plus dim">Никто не угадал</p>}{v.song.link && <small>Фрагмент: Deezer</small>}</div></div>);
   return (
     <div className={"stage" + (steal ? " hot" : "")}>
       <h2 className="cat">{v.cats[Math.floor(i / 5)]}</h2>
