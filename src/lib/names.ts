@@ -43,6 +43,8 @@ export async function nameSound(id: string): Promise<Buffer | null> {
 }
 function keep(id: string, b: Buffer) { if (g.cache.size > 300) g.cache.delete(g.cache.keys().next().value!); g.cache.set(id, b); }
 
+/** Будим голос заранее, чтобы первый ник не ждал загрузки модели. */
+export const warmVoice = () => void speak("warm", "Привет!").catch(() => null);
 function speak(id: string, text: string): Promise<Buffer | null> {
   const model = root() + "/models/ru";
   if (!existsSync(model)) return Promise.resolve(null);
@@ -50,7 +52,7 @@ function speak(id: string, text: string): Promise<Buffer | null> {
     const kid = (g.kid = fork(/* turbopackIgnore: true */ root() + "/scripts/tts.cjs", [model], { execArgv: ["--max-old-space-size=64"], stdio: ["ignore", "ignore", "inherit", "ipc"] }));
     kid.on("message", (m: { id: string; wav?: string; error?: string }) => {
       const b = m.wav ? Buffer.from(m.wav, "base64") : null;
-      if (b) { keep(m.id, b); void q("insert into names(id,bytes) values($1,$2) on conflict do nothing", [m.id, b]); } else console.error("Голос:", m.error);
+      if (b && m.id !== "warm") { keep(m.id, b); void q("insert into names(id,bytes) values($1,$2) on conflict do nothing", [m.id, b]); } else if (m.error) console.error("Голос:", m.error);
       g.wait.get(m.id)?.(b); g.wait.delete(m.id);
     });
     kid.on("exit", () => { if (g.kid === kid) g.kid = null; for (const f of g.wait.values()) f(null); g.wait.clear(); });
