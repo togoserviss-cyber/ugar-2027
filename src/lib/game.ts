@@ -9,7 +9,7 @@ import { clip, line } from "./voice";
 
 export class GameError extends Error {}
 const no = (m: string): never => { throw new GameError(m); };
-export const CATS = ["Русские хиты", "Мировые хиты", "90-е и 2000-е", "Кино и сериалы", "Угадай за 3 секунды", "Языки"];
+export const CATS = ["Русские хиты", "Мировые хиты", "90-е и 2000-е", "Кино и сериалы", "Угадай за 3 секунды", "Языки", "Песни из мультиков"];
 export const VALUES = [100, 200, 300, 400, 500];
 export const CELLS = CATS.length * VALUES.length;
 const MAX = 8, ANSWER = 20e3, STEAL = 18e3, SONG = 14;
@@ -21,7 +21,7 @@ export type Room = {
   players: Player[]; cells: Cell[]; chooser: string | null;
   cur: { i: number; song: Song; url: string; main: string | null; stealer: string | null; stealUsed: boolean; steal: { at: number; presses: { id: string; at: number }[] } | null; bot: boolean | null } | null;
   play: Play; last: View["last"]; say: { id: number; clips: string[] }; music: boolean; voice: boolean; volume: number; tvSeen: number; error: string | null;
-  opened: number; undo: null | Pick<Room, "players" | "cells" | "phase" | "deadline" | "last" | "chooser" | "cur">; restored?: boolean; step: number; rest: number; since: number;
+  opened: number; undo: null | Pick<Room, "players" | "cells" | "phase" | "deadline" | "last" | "chooser" | "cur">; restored?: boolean; step: number; rest: number; since: number; turns?: boolean; first?: number;
 };
 const key = () => randomBytes(16).toString("hex");
 const fresh = (): Cell[] => Array.from({ length: CELLS }, () => ({ used: false, by: null, ok: null }));
@@ -29,7 +29,7 @@ const clean = (s: unknown) => String(s ?? "").replace(/[\p{C}<>]/gu, "").replace
 
 export function newRoom(code: string, owner: string): Room {
   return { code, hostToken: key(), owner, seq: 0, touched: Date.now(), phase: "lobby", deadline: null, set: "A", players: [], cells: fresh(), chooser: null, cur: null,
-    play: { id: 0, mode: "clip", status: "stopped" }, last: null, say: { id: 0, clips: [] }, music: true, voice: true, volume: 80, tvSeen: 0, error: null, opened: 0, undo: null, step: 0, rest: 0, since: 0 };
+    play: { id: 0, mode: "clip", status: "stopped" }, last: null, say: { id: 0, clips: [] }, music: true, voice: true, volume: 80, tvSeen: 0, error: null, opened: 0, undo: null, step: 0, rest: 0, since: 0, turns: true, first: 0 };
 }
 const P = (r: Room, id: unknown) => r.players.find((p) => p.id === id) ?? no("Такого игрока нет");
 const say = (r: Room, ...clips: (string | string[])[]) => { r.say = { id: r.say.id + 1, clips: clips.flat() }; };
@@ -37,6 +37,13 @@ const nm = (p: Player) => (p.voice.length ? p.voice : []);
 const ready = (r: Room, i: number) => !r.cells[i].broken && !!songAt(r.owner, r.set, i);
 const left = (r: Room) => r.cells.filter((c, i) => !c.used && ready(r, i)).length;
 const top = (r: Room) => [...r.players].sort((a, b) => b.score - a.score || b.right - a.right);
+
+/** Очередь: сначала те, кто отвечал реже, при равенстве — по кругу в порядке входа. Перехваты не считаются. */
+const byTurn = (r: Room) => !(r.turns === false);
+function queue(r: Room): Player[] {
+  const n = r.players.length, at = new Map(r.players.map((p, i) => [p.id, (i - (r.first ?? 0) + n) % n]));
+  return [...r.players].sort((a, b) => a.picks - b.picks || at.get(a.id)! - at.get(b.id)!);
+}
 
 // ——— Часы ———
 /** Отложенное действие. Если ведущий уже ушёл дальше (сменился step), оно не сработает. */
@@ -93,7 +100,9 @@ async function pick(r: Room, i: number) {
   if (!url) { r.cells[i].broken = true; changed(r); no("У этой песни пропал отрывок. Выберите другую ячейку или замените песню"); }
   r.cur = { i, song: song!, url: url!, main: null, stealer: null, stealUsed: false, steal: null, bot: null };
   r.undo = null; r.last = null; r.play = { ...r.play, mode: "clip", status: "stopped" };
-  go(r, "cell"); say(r, line("cat" + Math.floor(i / 5)), line("val" + (i % 5)));
+  const m = byTurn(r) ? queue(r)[0] : null;
+  if (m) r.cur.main = m.id;
+  go(r, m ? "ready" : "cell"); say(r, line("cat" + Math.floor(i / 5)), line("val" + (i % 5)), ...(m ? [line("choose"), nm(m)] : []));
 }
 function launch(r: Room) {
   const c = r.cur!; go(r, "play"); sound(r, "clip"); r.say = { id: r.say.id + 1, clips: [] };
@@ -141,7 +150,7 @@ function judge(r: Room, ok: boolean) {
   r.undo = structuredClone({ players, cells, phase, deadline, last, chooser, cur });
   const p = P(r, steal ? c.stealer : c.main), v = VALUES[c.i % 5];
   const d = ok ? (steal ? v / 2 : v) : -v / 2;
-  p.score += d; if (ok) { p.right++; r.chooser = p.id; r.cells[c.i].by = p.id; } else p.wrong++;
+  p.score += d; if (ok) { p.right++; if (!byTurn(r)) r.chooser = p.id; r.cells[c.i].by = p.id; } else p.wrong++;
   r.last = { id: p.id, delta: d, ok, n: (r.last?.n ?? r.seq) + 1 };
   if (ok) { say(r, line(steal ? "stealok" : "right")); reveal(r, true); }
   else { go(r, "decide"); say(r, line(steal ? "stealno" : "wrong")); }
@@ -154,9 +163,9 @@ function reveal(r: Room, ok: boolean) {
 function next(r: Room) {
   stop(r); r.cur = null; r.undo = null; const n = left(r);
   if (!n) return finish(r);
-  go(r, "board");
+  go(r, "board"); if (byTurn(r)) r.chooser = queue(r)[0].id;
   const t = top(r), lead = t[0] && t[0].score > (t[1]?.score ?? 0) ? t[0] : null;
-  if (n === 1) say(r, line("last1")); else if (n === 5) say(r, line("last5")); else if (r.opened === CELLS / 2) say(r, line("half"));
+  if (n === 1) say(r, line("last1")); else if (n === 5) say(r, line("last5")); else if (r.opened === Math.floor(CELLS / 2)) say(r, line("half"));
   else if (lead && r.opened % 6 === 0) say(r, line("lead"), nm(lead)); else say(r, line("board"));
 }
 function finish(r: Room) {
@@ -172,7 +181,7 @@ export async function host(r: Room, b: Record<string, unknown>) {
       if (r.phase !== "lobby") no("Игра уже идёт");
       if (r.players.length < 2) no("Нужно хотя бы два игрока");
       if (!left(r)) no("В наборе нет ни одной готовой песни");
-      r.chooser = r.players[Math.floor(Math.random() * r.players.length)].id; go(r, "board"); say(r, line("start")); break;
+      r.first = Math.floor(Math.random() * r.players.length); r.chooser = r.players[r.first].id; go(r, "board"); say(r, line("start"), byTurn(r) ? line("turns") : []); break;
     case "pick": await pick(r, Number(b.cell)); break;
     case "cancel": if (r.phase !== "cell" && r.phase !== "ready") no("Музыка уже прозвучала"); r.cur = null; go(r, "board"); say(r); break;
     case "choose": {
@@ -215,6 +224,7 @@ export async function host(r: Room, b: Record<string, unknown>) {
       let n = 0; for (const name of BOTS) if (n < 3 && r.players.length < MAX && !r.players.some((p) => p.name === name)) { addPlayer(r, name, true); n++; }
       if (!n) no("Больше ботов добавить нельзя"); break;
     }
+    case "turns": r.turns = !!b.value; if (r.turns && r.phase === "board") r.chooser = queue(r)[0].id; break;
     case "music": r.music = !!b.value; break;
     case "voice": r.voice = !!b.value; break;
     case "volume": r.volume = Math.max(0, Math.min(100, Math.round(Number(b.value) || 0))); break;
@@ -240,12 +250,13 @@ export function view(r: Room, token: string | null, tv: boolean): View {
   const now = Date.now(), host = token === r.hostToken, me = r.players.find((p) => !p.bot && p.token === token) ?? null, c = r.cur, open = r.phase === "reveal";
   if (me) me.seen = now;
   if (tv) r.tvSeen = now;
-  const rest = [...r.players].sort((a, b) => a.picks - b.picks);
+  const rest = r.players.length ? queue(r) : [], nowId = r.phase === "board" ? r.chooser : c?.main ?? null;
   return {
     code: r.code, seq: r.seq, phase: r.phase, now, deadline: r.deadline, set: r.set, cats: CATS, values: VALUES, left: left(r),
     cells: r.cells.map((x, i) => ({ ready: x.used || ready(r, i), used: x.used, by: x.by, ok: x.ok })),
     players: r.players.map((p) => ({ id: p.id, name: p.name, color: p.color, score: p.score, right: p.right, wrong: p.wrong, online: p.bot || now - p.seen < 15e3, bot: p.bot, voiced: p.voice.length > 0 })),
     chooser: r.chooser, suggest: host ? rest[0]?.id ?? null : null,
+    turns: byTurn(r), after: byTurn(r) && left(r) > (r.phase === "reveal" ? 0 : 1) ? rest.find((p) => p.id !== nowId)?.id ?? null : null,
     cell: c?.i ?? null, main: c?.main ?? null, stealer: c?.stealer ?? null, stealUsed: !!c?.stealUsed,
     presses: c?.steal ? c.steal.presses.map((x) => ({ id: x.id, ms: x.at - c.steal!.presses[0].at })) : [],
     pressed: !!me && !!c?.steal?.presses.some((x) => x.id === me.id),

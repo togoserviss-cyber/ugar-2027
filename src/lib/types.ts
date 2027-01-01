@@ -6,7 +6,7 @@ export type CellView = { ready: boolean; used: boolean; by: string | null; ok: b
 export type View = {
   code: string; seq: number; phase: Phase; now: number; deadline: number | null; set: "A" | "B";
   cats: string[]; values: number[]; cells: CellView[]; left: number;
-  players: PlayerView[]; chooser: string | null; suggest: string | null;
+  players: PlayerView[]; chooser: string | null; suggest: string | null; turns: boolean; after: string | null;
   cell: number | null; main: string | null; stealer: string | null; stealUsed: boolean;
   presses: { id: string; ms: number }[]; pressed: boolean;
   play: Play; audio: { url: string; start: number; len: number } | null;

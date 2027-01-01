@@ -43,7 +43,7 @@ function Show({ v, offset }: { v: View; offset: React.RefObject<number> }) {
   const mood = v.last && (v.phase === "reveal" || v.phase === "decide") ? (v.last.ok ? "happy" : "sad") : v.phase === "steal" ? "hot" : "calm";
   return (
     <div className="show">
-      <header><Logo /><p>{v.phase === "board" ? <>Ячейку выбирает <b>{v.players.find((p) => p.id === v.chooser)?.name}</b></> : <>Осталось {v.left} {plural(v.left, "ячейка", "ячейки", "ячеек")}</>}</p></header>
+      <header><Logo /><p>{v.phase === "board" ? <>{v.turns ? "Ходит" : "Ячейку выбирает"} <b>{v.players.find((p) => p.id === v.chooser)?.name}</b>{v.after && <span className="dim">, дальше {v.players.find((p) => p.id === v.after)?.name}</span>}</> : <>Осталось {v.left} {plural(v.left, "ячейка", "ячейки", "ячеек")}</>}</p></header>
       <section className="main">{v.cell === null ? <Board v={v} /> : <Stage key={v.cell} v={v} offset={offset} />}</section>
       <aside><div className="volta-box"><Volta mood={mood} /></div><Table v={v} /></aside>
     </div>
