@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: pole-chudes-party
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: pole-chudes
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run voice-model && npm run build
+    startCommand: node node_modules/next/dist/bin/next start -H 0.0.0.0
+    healthCheckPath: /api/info
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.0
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=200
+      - key: SECRET
+        generateValue: true
