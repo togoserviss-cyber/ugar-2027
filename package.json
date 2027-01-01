@@ -1,0 +1,39 @@
+{
+  "name": "ugadai-hit",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 3000",
+    "voice-model": "sh scripts/model.sh",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0"
+  },
+  "browserslist": [
+    "chrome >= 79",
+    "safari >= 14",
+    "firefox >= 90",
+    "edge >= 88"
+  ],
+  "engines": {
+    "node": ">=20.9"
+  },
+  "dependencies": {
+    "@fontsource-variable/onest": "^6.0.2",
+    "@fontsource/dela-gothic-one": "^6.0.1",
+    "next": "^16.5.3",
+    "pg": "^8.23.1",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "server-only": "^0.0.1",
+    "sherpa-onnx-node": "^1.13.8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.3"
+  }
+}
