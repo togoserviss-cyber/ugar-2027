@@ -9,13 +9,14 @@ export default function Home() {
   const [code, setCode] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [mine, setMine] = useState<string | null>(null);
   useEffect(() => setMine(mem.get("lastHost")), []);
 
-  async function create(game: "quiz" | "bluff" | "spy", demo = false) {
+  async function create(game: "quiz" | "bluff" | "spy" | "table", demo = false) {
     setBusy(true); setErr("");
     try {
       const r = await post<{ code: string; token: string }>("/api/rooms", null);
       mem.set(`host:${r.code}`, r.token); mem.set("lastHost", r.code);
       if (game !== "quiz") await post(`/api/rooms/${r.code}/host`, r.token, { type: "game", value: game });
       if (demo) await post(`/api/rooms/${r.code}/host`, r.token, { type: "bots" });
+      if (demo && game === "table") await post(`/api/rooms/${r.code}/host`, r.token, { type: "fast", value: true });
       router.push(`/host/${r.code}`);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
@@ -41,6 +42,7 @@ export default function Home() {
         <button className="btn red" disabled={busy} onClick={() => create("quiz")}>Новая викторина</button>
         <button className="btn bluff" disabled={busy} onClick={() => create("bluff")}>Новый «Блеф»</button>
         <button className="btn spy" disabled={busy} onClick={() => create("spy")}>Новый «Шпион»</button>
+        <button className="btn table" disabled={busy} onClick={() => create("table")}>Последний за столом</button>
         <button className="btn ghost" disabled={busy} onClick={() => create("bluff", true)}>Попробовать «Блеф» с ботами</button>
         {mine && <button className="btn ghost" onClick={() => router.push(`/host/${mine}`)}>Вернуться в комнату {mine}</button>}
       </div>

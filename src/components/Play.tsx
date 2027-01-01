@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { mem, post, useLeft, useRoom, useWakeLock } from "@/lib/client";
 import BluffPlay from "./BluffPlay";
 import SpyPlay from "./SpyPlay";
-import { SpyLogo, BluffLogo, Face, LETTERS, Logo, Sky } from "./bits";
+import TablePlay from "./TablePlay";
+import { TableLogo, SpyLogo, BluffLogo, Face, LETTERS, Logo, Sky } from "./bits";
 
 export default function Play({ code, embedded = false }: { code: string; embedded?: boolean }) {
   const key = `player:${code}`;
@@ -25,7 +26,7 @@ function Inner({ code, token, setToken }: { code: string; token: string | null; 
   useEffect(() => {
     if (!v || !me || buzzed.current === v.phaseId) return;
     buzzed.current = v.phaseId;
-    if (["question", "write", "hunt", "deal", "word", "phrase", "accuse"].includes(v.phase)) navigator.vibrate?.(60);
+    if (["question", "t-deal", "t-task", "t-env", "t-vote", "t-last", "write", "hunt", "deal", "word", "phrase", "accuse"].includes(v.phase)) navigator.vibrate?.(60);
     if (won || (v.phase === "final" && me.rank === 1)) { navigator.vibrate?.([60, 50, 60, 50, 140]); setBurst((b) => b + 1); }
   }, [v, me, won]);
   useEffect(() => setErr(""), [v?.phaseId]);
@@ -42,7 +43,7 @@ function Inner({ code, token, setToken }: { code: string; token: string | null; 
     };
     return (
       <div className="center">
-        {v.game === "spy" ? <SpyLogo /> : v.game === "bluff" ? <BluffLogo /> : <Logo />}
+        {v.game === "table" ? <TableLogo /> : v.game === "spy" ? <SpyLogo /> : v.game === "bluff" ? <BluffLogo /> : <Logo />}
         {token && <p className="note">Место за этим телефоном освободил хозяин. Можно войти снова.</p>}
         <form className="card" onSubmit={(e) => { e.preventDefault(); enter(name); }}>
           <h2>Как вас объявить?</h2>
@@ -67,10 +68,11 @@ function Inner({ code, token, setToken }: { code: string; token: string | null; 
   return (
     <>
       <Sky burst={burst} rain={v.phase === "final" && me.rank === 1} />
-      <header className="ph-top"><Face name={me.name} hue={me.hue} /><span>{me.name}</span><b>{me.score}</b></header>
+      <header className="ph-top"><Face name={me.name} hue={me.hue} /><span>{me.name}</span><b>{v.table?.me && v.phase !== "final" ? v.table.me.money : me.score}</b></header>
       {!live && <p className="note">Связь пропала, восстанавливаем…</p>}
       {v.pausedAt && <p className="note">Пауза. Самое время доесть.</p>}
-      <div className="ph-main" key={v.spy && ["spyrules", "deal", "word", "words", "phrase", "talk", "accuse", "drum", "verdict", "guess", "place"].includes(v.phase) ? "s" + v.spy.n : v.bluff && ["fact", "write"].includes(v.phase) ? "w" + v.bluff.n : v.bluff && ["hunt", "drum"].includes(v.phase) ? "h" + v.bluff.n : v.phaseId}>
+      <div className="ph-main" key={v.table && v.phase !== "final" ? "table" : v.spy && ["spyrules", "deal", "word", "words", "phrase", "talk", "accuse", "drum", "verdict", "guess", "place"].includes(v.phase) ? "s" + v.spy.n : v.bluff && ["fact", "write"].includes(v.phase) ? "w" + v.bluff.n : v.bluff && ["hunt", "drum"].includes(v.phase) ? "h" + v.bluff.n : v.phaseId}>
+        {v.table && v.phase !== "final" && <TablePlay v={v} me={me} code={code} token={token} left={left} />}
         {v.spy && ["spyrules", "deal", "word", "words", "phrase", "talk", "accuse", "drum", "verdict", "guess", "place"].includes(v.phase) && <SpyPlay v={v} me={me} code={code} token={token} left={left} />}
         {v.bluff && ["rules", "fact", "write", "hunt", "drum", "unmask", "truth"].includes(v.phase) && <BluffPlay v={v} me={me} code={code} token={token} left={left} />}
         {v.phase === "lobby" && <div className="big"><h2>Вы в игре!</h2><p>Имя уже на телевизоре. Ждём остальных и команду хозяина.</p></div>}
@@ -107,7 +109,7 @@ function Inner({ code, token, setToken }: { code: string; token: string | null; 
             {v.phase === "leaderboard" && <p>Дальше запустит хозяин.</p>}
           </div>
         )}
-        {v.phase === "suspense" && <div className="big"><h2>Смотрите на экран!</h2><p>Сейчас объявят победителя.</p></div>}
+        {v.phase === "suspense" && !v.table && <div className="big"><h2>Смотрите на экран!</h2><p>Сейчас объявят победителя.</p></div>}
       </div>
       {err && <p className="err" role="alert">{err}</p>}
     </>

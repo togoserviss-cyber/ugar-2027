@@ -115,3 +115,6 @@ export const BluffLogo = () => (
 export const SpyLogo = () => (
   <h1 className="logo sp-logo"><span>Новогодний</span><strong>Шпион</strong><em>Совершенно секретно</em></h1>
 );
+export const TableLogo = () => (
+  <h1 className="logo tb-logo"><span>Последний</span><strong>За столом</strong><em>Шесть мест, один победитель</em></h1>
+);

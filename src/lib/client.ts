@@ -61,7 +61,7 @@ export function useRoom(code: string, token: string | null, keepHidden = false) 
     return () => { dead = true; es?.close(); clearInterval(watch); clearInterval(awake); document.removeEventListener("visibilitychange", vis); };
   }, [code, token, keepHidden]);
 
-  const skin = view?.game === "bluff" ? "blm" : view?.game === "spy" ? "spm" : "";
+  const skin = view?.game === "bluff" ? "blm" : view?.game === "spy" ? "spm" : view?.game === "table" ? "tbm" : "";
   useEffect(() => { if (!skin) return; document.body.classList.add(skin); return () => document.body.classList.remove(skin); }, [skin]);
 
   return { view, missing, live, offset };

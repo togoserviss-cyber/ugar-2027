@@ -18,3 +18,7 @@
 ## Render
 Build: `npm ci --include=dev && npm run build`. Start: `npm start`. План Free, один экземпляр. Секретные ключи не нужны.
 Комнаты хранятся в памяти: перезапуск или новая публикация их стирает, не публикуйте во время игры.
+
+## Игры на сайте
+Викторина, «Блеф» (`src/lib/bluff.ts`, `facts.ts`), «Шпион» (`spy.ts`, `places.ts`), «Последний за столом» (`table.ts`, `tabletext.ts`).
+Комнаты, вход, таймер и голос общие: `engine.ts`, `store.ts`, `client.ts`. После правки реплик запустите `scripts/voice.sh`.
