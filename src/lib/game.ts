@@ -9,8 +9,9 @@ import { clip, line } from "./voice";
 
 export class GameError extends Error {}
 const no = (m: string): never => { throw new GameError(m); };
-export const CATS = ["Русские хиты", "Мировые хиты", "90-е и 2000-е", "Кино и сериалы", "Угадай за 3 секунды"];
+export const CATS = ["Русские хиты", "Мировые хиты", "90-е и 2000-е", "Кино и сериалы", "Угадай за 3 секунды", "Языки"];
 export const VALUES = [100, 200, 300, 400, 500];
+export const CELLS = CATS.length * VALUES.length;
 const MAX = 8, ANSWER = 20e3, STEAL = 18e3, SONG = 14;
 
 type Player = { id: string; token: string; name: string; color: number; score: number; right: number; wrong: number; picks: number; bot: boolean; seen: number; voice: string[] };
@@ -23,7 +24,7 @@ export type Room = {
   opened: number; undo: null | Pick<Room, "players" | "cells" | "phase" | "deadline" | "last" | "chooser" | "cur">; restored?: boolean; step: number; rest: number; since: number;
 };
 const key = () => randomBytes(16).toString("hex");
-const fresh = (): Cell[] => Array.from({ length: 25 }, () => ({ used: false, by: null, ok: null }));
+const fresh = (): Cell[] => Array.from({ length: CELLS }, () => ({ used: false, by: null, ok: null }));
 const clean = (s: unknown) => String(s ?? "").replace(/[\p{C}<>]/gu, "").replace(/\s+/g, " ").trim().slice(0, 16);
 
 export function newRoom(code: string, owner: string): Room {
@@ -80,7 +81,7 @@ function addPlayer(r: Room, name: string, bot: boolean): Player {
 // ——— Ход игры ———
 async function pick(r: Room, i: number) {
   if (r.phase !== "board") no("Сначала закончите текущую ячейку");
-  if (!Number.isInteger(i) || i < 0 || i > 24) no("Нет такой ячейки");
+  if (!Number.isInteger(i) || i < 0 || i >= CELLS) no("Нет такой ячейки");
   if (r.cells[i].used) no("Эта ячейка уже сыграна");
   const song = songAt(r.owner, r.set, i);
   if (!song) no("Ячейка не подготовлена: добавьте песню в библиотеке");
@@ -155,7 +156,7 @@ function next(r: Room) {
   if (!n) return finish(r);
   go(r, "board");
   const t = top(r), lead = t[0] && t[0].score > (t[1]?.score ?? 0) ? t[0] : null;
-  if (n === 1) say(r, line("last1")); else if (n === 5) say(r, line("last5")); else if (r.opened === 13) say(r, line("half"));
+  if (n === 1) say(r, line("last1")); else if (n === 5) say(r, line("last5")); else if (r.opened === CELLS / 2) say(r, line("half"));
   else if (lead && r.opened % 6 === 0) say(r, line("lead"), nm(lead)); else say(r, line("board"));
 }
 function finish(r: Room) {

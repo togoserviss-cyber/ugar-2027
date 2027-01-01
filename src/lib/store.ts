@@ -1,6 +1,6 @@
 import "server-only";
 import { q } from "./db";
-import type { Room } from "./game";
+import { CELLS, type Room } from "./game";
 import { loadLib } from "./library";
 
 type G = { rooms: Map<string, Room>; subs: Map<string, Set<() => void>>; dirty: Map<string, NodeJS.Timeout>; streams: Set<() => void>; hooked?: boolean };
@@ -19,6 +19,7 @@ export async function getRoom(code: string): Promise<Room | null> {
   await loadLib(row.data.owner);
   const again = g.rooms.get(code); if (again) return again;
   // Сервер перезапускался: музыка уже молчит, а незаконченный перехват отдаём на решение ведущему.
+  while (row.data.cells.length < CELLS) row.data.cells.push({ used: false, by: null, ok: null });
   row.data.play.status = "stopped"; row.data.restored = true;
   if (row.data.phase === "steal") { row.data.phase = "decide"; row.data.deadline = null; }
   g.rooms.set(code, row.data); return row.data;

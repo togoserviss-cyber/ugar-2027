@@ -13,7 +13,7 @@ export default function Library() {
   useEffect(() => { setRoom(mem.get("lastRoom")); call<NonNullable<typeof d>>("/api/library", owner()).then(setD).catch((e) => setErr(e.message)); return () => stopMusic(); }, []);
   const go = async (what: string, f: () => Promise<void>) => { setErr(""); setBusy(what); try { await f(); } catch (e) { setErr((e as Error).message); } setBusy(""); };
   const post = async (b: object) => { const r = await call<{ sets: Sets }>("/api/library", owner(), { set, ...b }); setD((x) => x && { ...x, sets: r.sets }); };
-  const fast = open !== null && open >= 20;
+  const fast = open !== null && Math.floor(open / 5) === 4;
   const edit = (i: number) => { stopMusic(); if (open === i) { setOpen(null); return; } const s = d!.sets[set][i]; setOpen(i); setFound([]); setQ(""); setErr(""); setDraft(s ? { title: s.title, artist: s.artist, start: s.start, len: s.len, dur: s.src.kind === "deezer" ? 30 : 0 } : null); };
   const listen = () => go("play", async () => { unlock(); let url = draft!.url; if (!url) { url = (await call<{ url: string }>("/api/library", owner(), { type: "url", set, cell: open! })).url; } const b = await load(url); setDraft((x) => x && { ...x, url, dur: b.duration }); await playMusic(url, draft!.start, fast ? 3 : draft!.len); });
   const take = (f: Found) => go("take", async () => { unlock(); const b = await load(f.url), len = fast ? 3 : 10, start = hook(b, len); setDraft({ title: f.title, artist: f.artist, deezer: f.id, url: f.url, start, len, dur: b.duration }); setFound([]); await playMusic(f.url, start, len); });
